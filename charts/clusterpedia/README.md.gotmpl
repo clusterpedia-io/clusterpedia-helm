@@ -108,6 +108,63 @@ to [Interfacing to Multi-Cloud Platforms](https://clusterpedia.io/docs/usage/int
 kubectl get clusterimportpolicy
 ```
 
+### 6. Use a storage layer plugin (optional)
+
+Clusterpedia can load a storage layer plugin (see [sample-storage](https://github.com/clusterpedia-io/sample-storage)) to use a storage
+that is not built in, such as a database whose driver can't be included in Clusterpedia.
+
+The plugin image must contain the plugin files in `/plugins/`. An init container copies them into the pods of
+apiserver and clustersynchro-manager, and the components load them from `STORAGE_PLUGINS`.
+The upstream component images are linked statically and can't load a plugin, they fail with
+`fatal error: runtime: no plugin module data`. So apiserver and clustersynchro-manager must use dynamically linked
+images, built from the same Clusterpedia version and builder image as the plugin, otherwise the components fail to
+load it. controller-manager doesn't load the plugin and can keep the upstream image.
+
+A storage plugin requires `storageInstallMode=external`. The components pass the storage config to the plugin as it is,
+so the chart doesn't check `externalStorage.type`, the DSN and the connection fields, they are all optional and
+are validated by the plugin. The storage config is generated from `externalStorage` and
+`storageConfig`, the fields only known by the plugin can be added with `storageConfig.extraConfig`,
+or use your own ConfigMap with `storageConfig.existingConfigMap`, which must have the key `internalstorage-config.yaml`.
+The password is passed to the components as the `DB_PASSWORD` environment variable, and a DSN from a Secret as `DB_DSN`.
+
+```yaml
+storageInstallMode: external
+postgresql:
+  enabled: false
+externalStorage:
+  type: dm   # optional, passed to the plugin as it is
+  host: dm8.database.svc.cluster.local
+  port: 5236
+  user: CLUSTERPEDIA
+  password: <password>
+  database: CLUSTERPEDIA
+storageConfig:
+  extraConfig:
+    schema: CLUSTERPEDIA
+storagePlugin:
+  enabled: true
+  name: dameng   # passed to --storage-name
+  image:
+    registry: <registry>
+    repository: <plugin image repository>
+    tag: <plugin image tag>
+# dynamically linked component images, the same Clusterpedia version and builder image as the plugin
+apiserver:
+  image:
+    registry: <registry>
+    repository: <apiserver image repository>
+    tag: <clusterpedia version>
+clustersynchroManager:
+  image:
+    registry: <registry>
+    repository: <clustersynchro-manager image repository>
+    tag: <clusterpedia version>
+```
+
+The init containers that check or create the database only know mysql and postgres, they are not created with a
+storage plugin, and `externalStorage.createDatabase` is not supported. Use `extraInitContainers` to wait for the
+database if needed.
+
 ## Uninstall
 
 If you have deployed `ClusterImportPolicy` then you need to clean up the `ClusterImportPolicy` resources first.
@@ -153,7 +210,7 @@ rm /var/local/clusterpedia/internalstorage/<storage type>
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 {{- range .Values }}
-  {{- if not (or (hasPrefix "storageConfig" .Key) (hasPrefix "externalStorage" .Key) (hasPrefix "apiserver" .Key) (hasPrefix "clustersynchroManager" .Key) (hasPrefix "controllerManager" .Key) ) }}
+  {{- if not (or (hasPrefix "storageConfig" .Key) (hasPrefix "externalStorage" .Key) (hasPrefix "storagePlugin" .Key) (hasPrefix "apiserver" .Key) (hasPrefix "clustersynchroManager" .Key) (hasPrefix "controllerManager" .Key) ) }}
 | {{ .Key }} | {{ .Type }} | {{ if .Default }}{{ .Default }}{{ else }}{{ .AutoDefault }}{{ end }} | {{ if .Description }}{{ .Description }}{{ else }}{{ .AutoDescription }}{{ end }} |
   {{- end }}
 {{- end }}
@@ -178,6 +235,16 @@ rm /var/local/clusterpedia/internalstorage/<storage type>
   {{- end }}
 {{- end }}
 
+
+### StoragePlugin
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+{{- range .Values }}
+  {{- if hasPrefix "storagePlugin" .Key }}
+| {{ .Key }} | {{ .Type }} | {{ if .Default }}{{ .Default }}{{ else }}{{ .AutoDefault }}{{ end }} | {{ if .Description }}{{ .Description }}{{ else }}{{ .AutoDescription }}{{ end }} |
+  {{- end }}
+{{- end }}
 
 ### Apiserver
 

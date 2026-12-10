@@ -108,6 +108,63 @@ to [Interfacing to Multi-Cloud Platforms](https://clusterpedia.io/docs/usage/int
 kubectl get clusterimportpolicy
 ```
 
+### 6. Use a storage layer plugin (optional)
+
+Clusterpedia can load a storage layer plugin (see [sample-storage](https://github.com/clusterpedia-io/sample-storage)) to use a storage
+that is not built in, such as a database whose driver can't be included in Clusterpedia.
+
+The plugin image must contain the plugin files in `/plugins/`. An init container copies them into the pods of
+apiserver and clustersynchro-manager, and the components load them from `STORAGE_PLUGINS`.
+The upstream component images are linked statically and can't load a plugin, they fail with
+`fatal error: runtime: no plugin module data`. So apiserver and clustersynchro-manager must use dynamically linked
+images, built from the same Clusterpedia version and builder image as the plugin, otherwise the components fail to
+load it. controller-manager doesn't load the plugin and can keep the upstream image.
+
+A storage plugin requires `storageInstallMode=external`. The components pass the storage config to the plugin as it is,
+so the chart doesn't check `externalStorage.type`, the DSN and the connection fields, they are all optional and
+are validated by the plugin. The storage config is generated from `externalStorage` and
+`storageConfig`, the fields only known by the plugin can be added with `storageConfig.extraConfig`,
+or use your own ConfigMap with `storageConfig.existingConfigMap`, which must have the key `internalstorage-config.yaml`.
+The password is passed to the components as the `DB_PASSWORD` environment variable, and a DSN from a Secret as `DB_DSN`.
+
+```yaml
+storageInstallMode: external
+postgresql:
+  enabled: false
+externalStorage:
+  type: dm   # optional, passed to the plugin as it is
+  host: dm8.database.svc.cluster.local
+  port: 5236
+  user: CLUSTERPEDIA
+  password: <password>
+  database: CLUSTERPEDIA
+storageConfig:
+  extraConfig:
+    schema: CLUSTERPEDIA
+storagePlugin:
+  enabled: true
+  name: dameng   # passed to --storage-name
+  image:
+    registry: <registry>
+    repository: <plugin image repository>
+    tag: <plugin image tag>
+# dynamically linked component images, the same Clusterpedia version and builder image as the plugin
+apiserver:
+  image:
+    registry: <registry>
+    repository: <apiserver image repository>
+    tag: <clusterpedia version>
+clustersynchroManager:
+  image:
+    registry: <registry>
+    repository: <clustersynchro-manager image repository>
+    tag: <clusterpedia version>
+```
+
+The init containers that check or create the database only know mysql and postgres, they are not created with a
+storage plugin, and `externalStorage.createDatabase` is not supported. Use `extraInitContainers` to wait for the
+database if needed.
+
 ## Uninstall
 
 If you have deployed `ClusterImportPolicy` then you need to clean up the `ClusterImportPolicy` resources first.
@@ -195,6 +252,8 @@ rm /var/local/clusterpedia/internalstorage/<storage type>
 | storageConfig.connPool.connMaxLifetime | string | `"60m"` |  |
 | storageConfig.connPool.maxIdleConns | int | `5` |  |
 | storageConfig.connPool.maxOpenConns | int | `40` |  |
+| storageConfig.existingConfigMap | string | `""` | Use an existing ConfigMap as the storage config, it must have the key `internalstorage-config.yaml` |
+| storageConfig.extraConfig | object | `{}` | Extra fields appended to the storage config, e.g. the fields of a storage plugin |
 | storageConfig.log.enabled | bool | `false` |  |
 | storageConfig.log.ignoreRecordNotFoundError | bool | `false` |  |
 | storageConfig.log.level | string | `"Warn"` |  |
@@ -219,12 +278,29 @@ rm /var/local/clusterpedia/internalstorage/<storage type>
 | externalStorage.type | string | `""` |  |
 | externalStorage.user | string | `""` |  |
 
+### StoragePlugin
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| storagePlugin.enabled | bool | `false` | Whether to load the storage plugin, it requires storageInstallMode "external" |
+| storagePlugin.image.pullPolicy | string | `"IfNotPresent"` |  |
+| storagePlugin.image.pullSecrets | list | `[]` |  |
+| storagePlugin.image.registry | string | `""` |  |
+| storagePlugin.image.repository | string | `""` | The plugin image, the plugin files are in /plugins/ |
+| storagePlugin.image.tag | string | `""` |  |
+| storagePlugin.name | string | `""` | The storage name registered by the plugin, passed to --storage-name |
+| storagePlugin.resources | object | `{}` | Resources of the init container that copies the plugin |
+
 ### Apiserver
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | apiserver.affinity | object | `{}` |  |
 | apiserver.enableSHA1Cert | bool | `false` |  |
+| apiserver.extraEnv | list | `[]` | Extra environment variables of the container |
+| apiserver.extraInitContainers | list | `[]` | Extra init containers, they run after the storage init containers |
+| apiserver.extraVolumeMounts | list | `[]` | Extra volume mounts of the container |
+| apiserver.extraVolumes | list | `[]` | Extra volumes of the pod |
 | apiserver.featureGates | object | `{}` |  |
 | apiserver.image.pullPolicy | string | `"IfNotPresent"` |  |
 | apiserver.image.pullSecrets | list | `[]` |  |
@@ -245,6 +321,10 @@ rm /var/local/clusterpedia/internalstorage/<storage type>
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | clustersynchroManager.affinity | object | `{}` |  |
+| clustersynchroManager.extraEnv | list | `[]` | Extra environment variables of the container |
+| clustersynchroManager.extraInitContainers | list | `[]` | Extra init containers, they run after the storage init containers |
+| clustersynchroManager.extraVolumeMounts | list | `[]` | Extra volume mounts of the container |
+| clustersynchroManager.extraVolumes | list | `[]` | Extra volumes of the pod |
 | clustersynchroManager.featureGates | object | `{}` |  |
 | clustersynchroManager.image.pullPolicy | string | `"IfNotPresent"` |  |
 | clustersynchroManager.image.pullSecrets | list | `[]` |  |

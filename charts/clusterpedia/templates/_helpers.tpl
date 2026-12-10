@@ -64,14 +64,22 @@ Return the proper controllerManager image name
 Return the proper Docker Image Registry Secret Names
 */}}
 {{- define "clusterpedia.apiserver.imagePullSecrets" -}}
-{{ include "common.images.pullSecrets" (dict "images" (list .Values.apiserver.image) "global" .Values.global) }}
+{{- $images := list .Values.apiserver.image -}}
+{{- if include "clusterpedia.storagePlugin.enabled" . -}}
+{{- $images = append $images .Values.storagePlugin.image -}}
+{{- end -}}
+{{ include "common.images.pullSecrets" (dict "images" $images "global" .Values.global) }}
 {{- end -}}
 
 {{/*
 Return the proper Docker Image Registry Secret Names
 */}}
 {{- define "clusterpedia.clustersynchroManager.imagePullSecrets" -}}
-{{ include "common.images.pullSecrets" (dict "images" (list .Values.clustersynchroManager.image) "global" .Values.global) }}
+{{- $images := list .Values.clustersynchroManager.image -}}
+{{- if include "clusterpedia.storagePlugin.enabled" . -}}
+{{- $images = append $images .Values.storagePlugin.image -}}
+{{- end -}}
+{{ include "common.images.pullSecrets" (dict "images" $images "global" .Values.global) }}
 {{- end -}}
 
 {{/*
@@ -132,7 +140,9 @@ Return the proper Docker Image Registry Secret Names
 {{- define "clusterpedia.storage.dsn" -}}
 {{- if eq .Values.storageInstallMode "external" }}
 {{- if and (kindIs "string" .Values.externalStorage.dsn) (not (empty .Values.externalStorage.dsn)) -}}
-     {{- if eq .Values.externalStorage.type "mysql" }}
+     {{- if include "clusterpedia.storagePlugin.enabled" . -}}
+         {{- .Values.externalStorage.dsn }}
+     {{- else if eq .Values.externalStorage.type "mysql" }}
          {{- .Values.externalStorage.dsn }}
      {{- else if eq (include "clusterpedia.storage.type" .) "postgres" -}}
          {{- .Values.externalStorage.dsn }}
@@ -151,7 +161,7 @@ Return the proper Docker Image Registry Secret Names
           {{- end -}}
           {{- $secretName := required "externalStorage.dsn.secretKeyRef.name is required" .Values.externalStorage.dsn.secretKeyRef.name -}}
           {{- $secretKey := required "externalStorage.dsn.secretKeyRef.key is required" .Values.externalStorage.dsn.secretKeyRef.key -}}
-          {{- if not (or (eq .Values.externalStorage.type "mysql") (eq .Values.externalStorage.type "postgres")) -}}
+          {{- if not (or (include "clusterpedia.storagePlugin.enabled" .) (eq .Values.externalStorage.type "mysql") (eq .Values.externalStorage.type "postgres")) -}}
                {{- fail "storage dsn only supports mysql or postgres" -}}
           {{- end -}}
           {{- "true" -}}
@@ -160,6 +170,16 @@ Return the proper Docker Image Registry Secret Names
      {{- else if not (kindIs "string" .Values.externalStorage.dsn) -}}
           {{- fail "externalStorage.dsn must be a string or contain secretKeyRef.name and secretKeyRef.key" -}}
      {{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Whether the connection fields (host, port, user, password and database) are optional for the external storage:
+a DSN is set, or a storage plugin parses the storage config by itself.
+*/}}
+{{- define "clusterpedia.storage.connectionConfigured" -}}
+{{- if or (include "clusterpedia.storage.dsn.configured" .) (include "clusterpedia.storagePlugin.enabled" .) -}}
+     {{- "true" -}}
 {{- end -}}
 {{- end -}}
 
@@ -180,7 +200,7 @@ Return the proper Docker Image Registry Secret Names
 
 {{- define "clusterpedia.storage.user" -}}
 {{- if eq .Values.storageInstallMode "external" }}
-     {{- if empty (include "clusterpedia.storage.dsn.configured" .) -}}
+     {{- if not (include "clusterpedia.storage.connectionConfigured" .) -}}
          {{- required "Please set correct storage user!" .Values.externalStorage.user -}}
      {{- else -}}
          {{- .Values.externalStorage.user -}}
@@ -204,7 +224,7 @@ Return the proper Docker Image Registry Secret Names
 
 {{- define "clusterpedia.storage.password" -}}
 {{- if eq .Values.storageInstallMode "external" }}
-     {{- if empty (include "clusterpedia.storage.dsn.configured" .) -}}
+     {{- if not (include "clusterpedia.storage.connectionConfigured" .) -}}
          {{- required "Please set correct storage password!" .Values.externalStorage.password | toString | b64enc -}}
      {{- else -}}
          {{- .Values.externalStorage.password | toString | b64enc -}}
@@ -229,7 +249,7 @@ Return the proper Docker Image Registry Secret Names
 {{/* use the default port */}}
 {{- define "clusterpedia.storage.port" -}}
 {{- if eq .Values.storageInstallMode "external" }}
-     {{- if empty (include "clusterpedia.storage.dsn.configured" .) -}}
+     {{- if not (include "clusterpedia.storage.connectionConfigured" .) -}}
          {{- required "Please set correct storage port!" .Values.externalStorage.port -}}
      {{- else -}}
          {{- .Values.externalStorage.port }}
@@ -246,7 +266,7 @@ Return the proper Docker Image Registry Secret Names
 {{/* use the default port */}}
 {{- define "clusterpedia.storage.host" -}}
 {{- if eq .Values.storageInstallMode "external" }}
-     {{- if empty (include "clusterpedia.storage.dsn.configured" .) -}}
+     {{- if not (include "clusterpedia.storage.connectionConfigured" .) -}}
          {{- required "Please set correct storage host!" .Values.externalStorage.host -}}
      {{- else -}}
          {{- .Values.externalStorage.host }}
@@ -262,7 +282,7 @@ Return the proper Docker Image Registry Secret Names
 
 {{- define "clusterpedia.storage.database" -}}
 {{- if eq .Values.storageInstallMode "external" }}
-     {{- if empty (include "clusterpedia.storage.dsn.configured" .) -}}
+     {{- if not (include "clusterpedia.storage.connectionConfigured" .) -}}
           {{- required "Please set correct storage database!" .Values.externalStorage.database -}}
      {{- else -}}
           {{- .Values.externalStorage.database -}}
@@ -342,6 +362,8 @@ We truncate at 63 chars because some Kubernetes name fields are limited to this 
 {{- else -}}
      {{- if or .Values.postgresql.enabled .Values.mysql.enabled -}}
           {{ required "Please also disable the internal mysql and postgres!" "" }}
+     {{- else if include "clusterpedia.storagePlugin.enabled" . -}}
+          {{- .Values.externalStorage.type -}}
      {{- else -}}
           {{- required "A valid storage type is required!" .Values.externalStorage.type -}}
      {{- end -}}
@@ -421,5 +443,99 @@ We truncate at 63 chars because some Kubernetes name fields are limited to this 
       fieldPath: metadata.name
 - name: OTEL_RESOURCE_ATTRIBUTES
   value: 'k8s.namespace.name=$(OTEL_K8S_NAMESPACE),k8s.node.name=$(OTEL_RESOURCE_ATTRIBUTES_NODE_NAME),k8s.pod.name=$(OTEL_RESOURCE_ATTRIBUTES_POD_NAME)'
+{{- end -}}
+{{- end -}}
+
+{{/*
+The name of the ConfigMap of the storage config, it has the key `internalstorage-config.yaml`.
+*/}}
+{{- define "clusterpedia.storage.configMapName" -}}
+{{- if .Values.storageConfig.existingConfigMap -}}
+     {{- .Values.storageConfig.existingConfigMap -}}
+{{- else -}}
+     {{- include "clusterpedia.internalstorage.fullname" . -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+The extra fields of the storage config, the keys rendered by the chart can't be overridden.
+*/}}
+{{- define "clusterpedia.storage.extraConfig" -}}
+{{- with .Values.storageConfig.extraConfig -}}
+     {{- range $key, $_ := . -}}
+          {{- if has $key (list "type" "dsn" "host" "port" "user" "database" "log" "connPool") -}}
+               {{- fail (printf "storageConfig.extraConfig.%s is rendered by the chart, set it with externalStorage or storageConfig instead" $key) -}}
+          {{- end -}}
+     {{- end -}}
+     {{- toYaml . -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Storage plugin
+*/}}
+{{- define "clusterpedia.storagePlugin.enabled" -}}
+{{- if .Values.storagePlugin.enabled -}}
+     {{- if ne .Values.storageInstallMode "external" -}}
+          {{- fail "storagePlugin requires storageInstallMode \"external\"" -}}
+     {{- end -}}
+     {{- $_ := required "storagePlugin.name is required" .Values.storagePlugin.name -}}
+     {{- $_ = required "storagePlugin.image.repository is required" .Values.storagePlugin.image.repository -}}
+     {{- $_ = required "storagePlugin.image.tag is required" .Values.storagePlugin.image.tag -}}
+     {{- "true" -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "clusterpedia.storagePlugin.image" -}}
+{{ include "common.images.image" (dict "imageRoot" .Values.storagePlugin.image "global" .Values.global) }}
+{{- end -}}
+
+{{- define "clusterpedia.storagePlugin.dir" -}}
+{{- "/var/lib/clusterpedia/plugins" -}}
+{{- end -}}
+
+{{- define "clusterpedia.storagePlugin.initContainer" -}}
+- name: copy-storage-plugin
+  image: {{ include "clusterpedia.storagePlugin.image" . }}
+  imagePullPolicy: {{ .Values.storagePlugin.image.pullPolicy }}
+  command:
+    - /bin/sh
+    - -ec
+    - cp /plugins/* {{ include "clusterpedia.storagePlugin.dir" . }}/
+  {{- with .Values.storagePlugin.resources }}
+  resources: {{- toYaml . | nindent 4 }}
+  {{- end }}
+  volumeMounts:
+    - name: storage-plugins
+      mountPath: {{ include "clusterpedia.storagePlugin.dir" . }}
+{{- end -}}
+
+{{/*
+The init containers that create or check the database only know mysql and postgres,
+they are not rendered for a storage plugin, the chart doesn't know which database the plugin uses.
+*/}}
+{{- define "clusterpedia.storage.createDatabase" -}}
+{{- if .Values.externalStorage.createDatabase -}}
+     {{- if include "clusterpedia.storagePlugin.enabled" . -}}
+          {{- fail "externalStorage.createDatabase is not supported with storagePlugin" -}}
+     {{- end -}}
+     {{- "true" -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "clusterpedia.storage.checkStorage" -}}
+{{- if not (include "clusterpedia.storagePlugin.enabled" .) -}}
+     {{- "true" -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Whether the pods of apiserver and clustersynchro-manager have init containers.
+The first argument is the extra init containers of the component.
+*/}}
+{{- define "clusterpedia.hasInitContainers" -}}
+{{- $ctx := index . 0 -}}
+{{- if or (include "clusterpedia.storagePlugin.enabled" $ctx) (include "clusterpedia.storage.createDatabase" $ctx) (include "clusterpedia.storage.checkStorage" $ctx) (index . 1) -}}
+     {{- "true" -}}
 {{- end -}}
 {{- end -}}
