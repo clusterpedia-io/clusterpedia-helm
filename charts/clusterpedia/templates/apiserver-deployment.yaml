@@ -29,8 +29,13 @@ spec:
         {{- end }}
     spec:
       {{- include "clusterpedia.apiserver.imagePullSecrets" . | nindent 6 }}
+      {{- if include "clusterpedia.hasInitContainers" (list . .Values.apiserver.extraInitContainers) }}
       initContainers:
-    {{- if .Values.externalStorage.createDatabase }}
+      {{- end }}
+      {{- if include "clusterpedia.storagePlugin.enabled" . }}
+      {{- include "clusterpedia.storagePlugin.initContainer" . | nindent 6 }}
+      {{- end }}
+    {{- if include "clusterpedia.storage.createDatabase" . }}
       - name: ensure-database
         image: {{ include "clusterpedia.storage.image" . }}
         command:
@@ -80,7 +85,7 @@ spec:
         - name: scripts
           mountPath: /opt/scripts
           readOnly: true
-    {{- else }}
+    {{- else if include "clusterpedia.storage.checkStorage" . }}
       - name: check-storage
         image: {{ include "clusterpedia.storage.image" . }}
         command: 
@@ -131,6 +136,9 @@ spec:
           mountPath: /opt/scripts
           readOnly: true
     {{- end }}
+      {{- if .Values.apiserver.extraInitContainers }}
+      {{- include "common.tplvalues.render" (dict "value" .Values.apiserver.extraInitContainers "context" $) | nindent 6 }}
+      {{- end }}
       containers:
       - name: {{ include "clusterpedia.apiserver.fullname" . }}
         image: {{ template "clusterpedia.apiserver.image" . }}
@@ -139,6 +147,9 @@ spec:
         - /usr/local/bin/apiserver
         - --secure-port=443
         - --storage-config=/etc/clusterpedia/storage/internalstorage-config.yaml
+        {{- if include "clusterpedia.storagePlugin.enabled" . }}
+        - --storage-name={{ .Values.storagePlugin.name }}
+        {{- end }}
         {{- if or (not (empty .Values.apiserver.telemetry.tracing.endpoint)) (not (empty .Values.apiserver.telemetry.tracing.samplingRatePerMillion)) }}
         - --tracing-config-file=/etc/clusterpedia/trace/tracing-config.yaml
         {{- end }}
@@ -177,10 +188,25 @@ spec:
         - name: GODEBUG
           value: netdns=go
         {{- end }}
+        {{- if include "clusterpedia.storagePlugin.enabled" . }}
+        - name: STORAGE_PLUGINS
+          value: {{ include "clusterpedia.storagePlugin.dir" . }}
+        {{- end }}
+        {{- if .Values.apiserver.extraEnv }}
+        {{- include "common.tplvalues.render" (dict "value" .Values.apiserver.extraEnv "context" $) | nindent 8 }}
+        {{- end }}
         volumeMounts:
         - name: internalstorage-config
           mountPath: /etc/clusterpedia/storage
           readOnly: true
+        {{- if include "clusterpedia.storagePlugin.enabled" . }}
+        - name: storage-plugins
+          mountPath: {{ include "clusterpedia.storagePlugin.dir" . }}
+          readOnly: true
+        {{- end }}
+        {{- if .Values.apiserver.extraVolumeMounts }}
+        {{- include "common.tplvalues.render" (dict "value" .Values.apiserver.extraVolumeMounts "context" $) | nindent 8 }}
+        {{- end }}
         {{- if or (not (empty .Values.apiserver.telemetry.tracing.endpoint)) (not (empty .Values.apiserver.telemetry.tracing.samplingRatePerMillion)) }}
         - name: tracing-config
           mountPath: /etc/clusterpedia/trace
@@ -199,10 +225,17 @@ spec:
       volumes:
         - name: internalstorage-config
           configMap:
-            name: {{ include "clusterpedia.internalstorage.fullname" . }}
+            name: {{ include "clusterpedia.storage.configMapName" . }}
         - name: scripts
           configMap:
             name: {{ include "clusterpedia.scripts.fullname" . }}
+        {{- if include "clusterpedia.storagePlugin.enabled" . }}
+        - name: storage-plugins
+          emptyDir: {}
+        {{- end }}
+        {{- if .Values.apiserver.extraVolumes }}
+        {{- include "common.tplvalues.render" (dict "value" .Values.apiserver.extraVolumes "context" $) | nindent 8 }}
+        {{- end }}
         {{- if or (not (empty .Values.apiserver.telemetry.tracing.endpoint)) (not (empty .Values.apiserver.telemetry.tracing.samplingRatePerMillion)) }}
         - name: tracing-config
           configMap:

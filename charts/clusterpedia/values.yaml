@@ -77,6 +77,46 @@ storageConfig:
     maxOpenConns: 40
     ## @param storageConfig.connPool.connMaxLifetime sets the maximum amount of time a connection may be reused
     connMaxLifetime: 60m
+  ## @param storageConfig.extraConfig Extra fields appended to the storage config, e.g. the fields of a storage plugin
+  ## The keys rendered by the chart (type, dsn, host, port, user, database, log, connPool) can't be set here.
+  ## E.g.
+  ## extraConfig:
+  ##   schema: CLUSTERPEDIA
+  ##   params:
+  ##     connectTimeout: "5000"
+  ##
+  extraConfig: {}
+  ## @param storageConfig.existingConfigMap Use an existing ConfigMap as the storage config instead of the generated one
+  ## The ConfigMap must have the key `internalstorage-config.yaml`.
+  ##
+  existingConfigMap: ""
+
+## @param storagePlugin Load a storage layer plugin into apiserver and clustersynchro-manager
+## The plugin image must contain the plugin files in /plugins/, they are copied into the pods by an init container,
+## and the components load them from the STORAGE_PLUGINS directory.
+## The plugin must be built with the same clusterpedia version and builder image as the component images.
+## A storage plugin requires storageInstallMode "external". The storage config is passed to the plugin as it is,
+## so externalStorage.type, the DSN and the connection fields are optional and validated by the plugin.
+## The init containers that check or create the database are not created, and externalStorage.createDatabase is not supported.
+storagePlugin:
+  ## @param storagePlugin.enabled whether to load the storage plugin
+  enabled: false
+  ## @param storagePlugin.name The storage name registered by the plugin, passed to --storage-name, e.g. dameng
+  name: ""
+  ## @param storagePlugin.image.registry storage plugin image registry
+  ## @param storagePlugin.image.repository storage plugin image repository
+  ## @param storagePlugin.image.tag storage plugin image tag (immutable tags are recommended)
+  ## @param storagePlugin.image.pullPolicy storage plugin image pull policy
+  ## @param storagePlugin.image.pullSecrets Specify docker-registry secret names as an array
+  ##
+  image:
+    registry: ""
+    repository: ""
+    tag: ""
+    pullPolicy: IfNotPresent
+    pullSecrets: []
+  ## @param storagePlugin.resources resources of the init container that copies the plugin
+  resources: {}
 
 ## @param external define the auth param of external database
 ## if set the storageInstallMode to "external", the param must be set.
@@ -198,6 +238,15 @@ apiserver:
   ## @param extraFlags define command flags
   extraFlags: []
 
+  ## @param apiserver.extraEnv Extra environment variables of the apiserver container
+  extraEnv: []
+  ## @param apiserver.extraVolumes Extra volumes of the apiserver pod
+  extraVolumes: []
+  ## @param apiserver.extraVolumeMounts Extra volume mounts of the apiserver container
+  extraVolumeMounts: []
+  ## @param apiserver.extraInitContainers Extra init containers of the apiserver pod, they run after the storage init containers
+  extraInitContainers: []
+
 ## clustersynchro manager config
 clustersynchroManager:
   ## @param clustersynchroManager.workerNumber set the number of workers
@@ -312,6 +361,15 @@ clustersynchroManager:
 
   ## @param extraFlags define command flags
   extraFlags: []
+
+  ## @param clustersynchroManager.extraEnv Extra environment variables of the clustersynchro-manager container
+  extraEnv: []
+  ## @param clustersynchroManager.extraVolumes Extra volumes of the clustersynchro-manager pod
+  extraVolumes: []
+  ## @param clustersynchroManager.extraVolumeMounts Extra volume mounts of the clustersynchro-manager container
+  extraVolumeMounts: []
+  ## @param clustersynchroManager.extraInitContainers Extra init containers of the clustersynchro-manager pod, they run after the storage init containers
+  extraInitContainers: []
 
 ## controller manager config
 controllerManager:
