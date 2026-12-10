@@ -77,16 +77,60 @@ storageConfig:
     maxOpenConns: 40
     ## @param storageConfig.connPool.connMaxLifetime sets the maximum amount of time a connection may be reused
     connMaxLifetime: 60m
+  ## The keys rendered by the chart (type, dsn, host, port, user, database, log, connPool) can't be set here.
+  ## E.g.
+  ## extraConfig:
+  ##   schema: CLUSTERPEDIA
+  ##   params:
+  ##     connectTimeout: "5000"
+  # -- Additional fields to append to the generated storage config, such as plugin-specific settings.
+  extraConfig: {}
+  # -- Name of an existing ConfigMap containing `internalstorage-config.yaml`.
+  # The chart mounts this file as-is and ignores `storageConfig.log`, `storageConfig.connPool` and `storageConfig.extraConfig`.
+  # In external mode without a plugin, the init containers still require `externalStorage.type`.
+  # The Secret also requires `externalStorage.password` in this mode unless `externalStorage.dsn` is set.
+  # In internal mode, the file must match the bundled database.
+  existingConfigMap: ""
 
-## @param external define the auth param of external database
-## if set the storageInstallMode to "external", the param must be set.
+## @param storagePlugin Load a storage layer plugin into apiserver and clustersynchro-manager
+## The plugin image must contain the plugin files in /plugins/, they are copied into the pods by an init container,
+## and the components load them from the STORAGE_PLUGINS directory.
+## The plugin must be built with the same clusterpedia version and builder image as the component images.
+## A storage plugin requires storageInstallMode "external". The storage config is passed to the plugin as it is,
+## so externalStorage.type, the DSN and the connection fields are optional and validated by the plugin.
+## The init containers that check or create the database are not created, and externalStorage.createDatabase is not supported.
+storagePlugin:
+  # -- Load a storage plugin. Requires `storageInstallMode=external`.
+  enabled: false
+  # -- Storage name registered by the plugin and passed to `--storage-name`, for example `dameng`.
+  name: ""
+  image:
+    # -- Plugin image registry.
+    registry: ""
+    # -- Repository of the image containing the plugin files in `/plugins/`.
+    repository: ""
+    # -- Plugin image tag. Required if no digest is set.
+    tag: ""
+    # -- Plugin image digest (e.g. `sha256:...`). Takes precedence over the tag.
+    digest: ""
+    # -- Pull policy for the plugin image.
+    pullPolicy: IfNotPresent
+    # -- Names of Secrets used to pull the plugin image.
+    pullSecrets: []
+  # -- Resource requests and limits for the init container that copies the plugin.
+  resources: {}
+
+## Connection settings for storageInstallMode "external".
+## With a plugin, the plugin determines which connection settings are required.
+## Without a plugin, type is required and password is required unless externalStorage.dsn is set.
+## These requirements still apply when using storageConfig.existingConfigMap.
 externalStorage:
-  ## @param externalStorage.type Select which database backend Clusterpedia will use. Can be 'postgres' or 'mysql'
-  ##
+  # -- Storage backend type. For built-in storage, set this to `postgres` or `mysql`.
+  # With a plugin, this field is optional and the plugin may support other types.
   type: ""
-  ## @param externalStorage.dsn Storage DSN or a Secret reference. If it is set, then the host, port, user, password, and database parameters will be ignored
-  ## It works for mysql and postgres. Use dsn.secretKeyRef to read the DSN from an existing Secret.
-  ##
+  # -- A DSN string or a Secret reference object. For a Secret, set
+  # `externalStorage.dsn.secretKeyRef.name` to the Secret name and `externalStorage.dsn.secretKeyRef.key` to the key containing the DSN.
+  # For MySQL and PostgreSQL, the DSN takes precedence over the individual connection settings.
   dsn: ""
   ## @param externalStorage.host for a custom host
   ##
@@ -197,6 +241,15 @@ apiserver:
 
   ## @param extraFlags define command flags
   extraFlags: []
+
+  # -- Additional environment variables for the apiserver container.
+  extraEnv: []
+  # -- Additional volumes for the apiserver pod.
+  extraVolumes: []
+  # -- Additional volume mounts for the apiserver container.
+  extraVolumeMounts: []
+  # -- Additional init containers to run after storage initialization in the apiserver pod.
+  extraInitContainers: []
 
 ## clustersynchro manager config
 clustersynchroManager:
@@ -312,6 +365,15 @@ clustersynchroManager:
 
   ## @param extraFlags define command flags
   extraFlags: []
+
+  # -- Additional environment variables for the clustersynchro-manager container.
+  extraEnv: []
+  # -- Additional volumes for the clustersynchro-manager pod.
+  extraVolumes: []
+  # -- Additional volume mounts for the clustersynchro-manager container.
+  extraVolumeMounts: []
+  # -- Additional init containers to run after storage initialization in the clustersynchro-manager pod.
+  extraInitContainers: []
 
 ## controller manager config
 controllerManager:
