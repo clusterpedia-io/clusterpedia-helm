@@ -186,6 +186,8 @@ rm /var/local/clusterpedia/internalstorage/<storage type>
 | postgresql.image.tag | string | `"11.15.0-debian-10-r14"` |  |
 | postgresql.primary.persistence.enabled | bool | `true` |  |
 | postgresql.primary.persistence.size | string | `"10Gi"` |  |
+| rbac.create | bool | `true` | Create the ClusterRole and the ClusterRoleBinding of the clusterpedia components |
+| rbac.rules | list | all verbs on all resources | Rules of the ClusterRole |
 | storageInstallMode | string | `"internal"` |  |
 
 ### StorageConfig
