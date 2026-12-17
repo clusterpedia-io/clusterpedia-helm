@@ -21,9 +21,14 @@ View imported clusters:
   $ kubectl get pediacluster
 
   Lean More -> https://clusterpedia.io/docs/usage/import-clusters/
-
+{{ if .Values.apiserver.apiService.enabled }}
 Configure the cluster shortcut for kubectl:
   $ curl -sfL https://raw.githubusercontent.com/clusterpedia-io/clusterpedia/main/hack/gen-clusterconfigs.sh | sh -
   $ kubectl --cluster clusterpedia api-resources
 
   Lean More -> https://clusterpedia.io/docs/usage/access-clusterpedia/#configure-the-cluster-shortcut-for-kubectl
+{{- else }}
+The APIService is disabled, so this cluster's API server does not serve the clusterpedia API.
+Reach the apiserver through its Service instead:
+  https://{{ include "clusterpedia.apiserver.fullname" . }}.{{ .Release.Namespace }}.svc:443
+{{- end }}

@@ -169,6 +169,10 @@ rbac:
 apiserver:
   ## @param apiserver.labels
   labels: {}
+  apiService:
+    # -- Register the apiserver with the aggregation layer of the cluster it is installed in.
+    # Without it the apiserver is reachable only through its Service.
+    enabled: true
   ## @param apiserver.replicaCount target replicas
   replicaCount: 1
   ## @param apiserver.podAnnotations
