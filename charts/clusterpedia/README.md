@@ -224,6 +224,7 @@ rm /var/local/clusterpedia/internalstorage/<storage type>
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | apiserver.affinity | object | `{}` |  |
+| apiserver.apiService.enabled | bool | `true` | Register the clusterpedia apiserver with the aggregation layer of the cluster it is installed in |
 | apiserver.enableSHA1Cert | bool | `false` |  |
 | apiserver.featureGates | object | `{}` |  |
 | apiserver.image.pullPolicy | string | `"IfNotPresent"` |  |
