@@ -245,6 +245,8 @@ rm /var/local/clusterpedia/internalstorage/<storage type>
 | postgresql.image.tag | string | `"11.15.0"` |  |
 | postgresql.primary.persistence.enabled | bool | `true` |  |
 | postgresql.primary.persistence.size | string | `"10Gi"` |  |
+| rbac.create | bool | `true` | Create the ClusterRole and the ClusterRoleBinding of the apiserver, the clustersynchro manager and the controller manager. Set it to false to bind their service accounts to roles of your own. |
+| rbac.rules | list | all verbs on all resources, `get` on all non-resource URLs | Rules of the ClusterRole. |
 | storageInstallMode | string | `"internal"` |  |
 
 ### StorageConfig
