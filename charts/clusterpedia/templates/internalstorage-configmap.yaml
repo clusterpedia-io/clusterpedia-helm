@@ -1,3 +1,4 @@
+{{- if not .Values.storageConfig.existingConfigMap }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -27,3 +28,7 @@ data:
       maxIdleConns: {{ .Values.storageConfig.connPool.maxIdleConns | int }}
       maxOpenConns: {{ .Values.storageConfig.connPool.maxOpenConns | int }}
       connMaxLifetime: {{ .Values.storageConfig.connPool.connMaxLifetime }}
+    {{- with (include "clusterpedia.storage.extraConfig" .) }}
+    {{- . | nindent 4 }}
+    {{- end }}
+{{- end }}

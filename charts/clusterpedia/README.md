@@ -108,6 +108,63 @@ to [Interfacing to Multi-Cloud Platforms](https://clusterpedia.io/docs/usage/int
 kubectl get clusterimportpolicy
 ```
 
+### 6. Use a storage layer plugin (optional)
+
+Clusterpedia can load a storage layer plugin (see [sample-storage](https://github.com/clusterpedia-io/sample-storage)) to use a storage
+that is not built in, such as a database whose driver can't be included in Clusterpedia.
+
+The plugin image must contain the plugin files in `/plugins/`. An init container copies them into the pods of
+apiserver and clustersynchro-manager, and the components load them from `STORAGE_PLUGINS`.
+The upstream component images are linked statically and can't load a plugin, they fail with
+`fatal error: runtime: no plugin module data`. So apiserver and clustersynchro-manager must use dynamically linked
+images, built from the same Clusterpedia version and builder image as the plugin, otherwise the components fail to
+load it. controller-manager doesn't load the plugin and can keep the upstream image.
+
+A storage plugin requires `storageInstallMode=external`. The components pass the storage config to the plugin as it is,
+so the chart doesn't check `externalStorage.type`, the DSN and the connection fields, they are all optional and
+are validated by the plugin. The storage config is generated from `externalStorage` and
+`storageConfig`, the fields only known by the plugin can be added with `storageConfig.extraConfig`,
+or use your own ConfigMap with `storageConfig.existingConfigMap`, which must have the key `internalstorage-config.yaml`.
+The password is passed to the components as the `DB_PASSWORD` environment variable, and a DSN from a Secret as `DB_DSN`.
+
+```yaml
+storageInstallMode: external
+postgresql:
+  enabled: false
+externalStorage:
+  type: dm   # optional, passed to the plugin as it is
+  host: dm8.database.svc.cluster.local
+  port: 5236
+  user: CLUSTERPEDIA
+  password: <password>
+  database: CLUSTERPEDIA
+storageConfig:
+  extraConfig:
+    schema: CLUSTERPEDIA
+storagePlugin:
+  enabled: true
+  name: dameng   # passed to --storage-name
+  image:
+    registry: <registry>
+    repository: <plugin image repository>
+    tag: <plugin image tag>
+# dynamically linked component images, the same Clusterpedia version and builder image as the plugin
+apiserver:
+  image:
+    registry: <registry>
+    repository: <apiserver image repository>
+    tag: <clusterpedia version>
+clustersynchroManager:
+  image:
+    registry: <registry>
+    repository: <clustersynchro-manager image repository>
+    tag: <clusterpedia version>
+```
+
+The init containers that check or create the database only know mysql and postgres, they are not created with a
+storage plugin, and `externalStorage.createDatabase` is not supported. Use `extraInitContainers` to wait for the
+database if needed.
+
 ## Uninstall
 
 If you have deployed `ClusterImportPolicy` then you need to clean up the `ClusterImportPolicy` resources first.
@@ -154,6 +211,8 @@ rm /var/local/clusterpedia/internalstorage/<storage type>
 |-----|------|---------|-------------|
 | commonAnnotations | object | `{}` |  |
 | commonLabels | object | `{}` |  |
+| dashboard.enabled | bool | `false` |  |
+| dashboard.labels | object | `{}` |  |
 | global.imagePullSecrets | list | `[]` |  |
 | global.imageRegistry | string | `""` |  |
 | global.postgresql.auth.database | string | `"clusterpedia"` |  |
@@ -173,8 +232,8 @@ rm /var/local/clusterpedia/internalstorage/<storage type>
 | mysql.image.pullPolicy | string | `"IfNotPresent"` |  |
 | mysql.image.pullSecrets | list | `[]` |  |
 | mysql.image.registry | string | `"docker.io"` |  |
-| mysql.image.repository | string | `"bitnami/mysql"` |  |
-| mysql.image.tag | string | `"8.0.28-debian-10-r23"` |  |
+| mysql.image.repository | string | `"bitnamilegacy/mysql"` |  |
+| mysql.image.tag | string | `"8.0.40-debian-12-r5"` |  |
 | mysql.primary.persistence.enabled | bool | `true` |  |
 | mysql.primary.persistence.size | string | `"10Gi"` |  |
 | persistenceMatchNode | string | `""` |  |
@@ -182,8 +241,8 @@ rm /var/local/clusterpedia/internalstorage/<storage type>
 | postgresql.image.pullPolicy | string | `"IfNotPresent"` |  |
 | postgresql.image.pullSecrets | list | `[]` |  |
 | postgresql.image.registry | string | `"docker.io"` |  |
-| postgresql.image.repository | string | `"bitnami/postgresql"` |  |
-| postgresql.image.tag | string | `"11.15.0-debian-10-r14"` |  |
+| postgresql.image.repository | string | `"bitnamilegacy/postgresql"` |  |
+| postgresql.image.tag | string | `"11.15.0"` |  |
 | postgresql.primary.persistence.enabled | bool | `true` |  |
 | postgresql.primary.persistence.size | string | `"10Gi"` |  |
 | storageInstallMode | string | `"internal"` |  |
@@ -195,6 +254,8 @@ rm /var/local/clusterpedia/internalstorage/<storage type>
 | storageConfig.connPool.connMaxLifetime | string | `"60m"` |  |
 | storageConfig.connPool.maxIdleConns | int | `5` |  |
 | storageConfig.connPool.maxOpenConns | int | `40` |  |
+| storageConfig.existingConfigMap | string | `""` | Name of an existing ConfigMap containing `internalstorage-config.yaml`. The chart mounts this file as-is and ignores `storageConfig.log`, `storageConfig.connPool` and `storageConfig.extraConfig`. In external mode without a plugin, the init containers still require `externalStorage.type`. The Secret also requires `externalStorage.password` in this mode unless `externalStorage.dsn` is set. In internal mode, the file must match the bundled database. |
+| storageConfig.extraConfig | object | `{}` | Additional fields to append to the generated storage config, such as plugin-specific settings. |
 | storageConfig.log.enabled | bool | `false` |  |
 | storageConfig.log.ignoreRecordNotFoundError | bool | `false` |  |
 | storageConfig.log.level | string | `"Warn"` |  |
@@ -210,14 +271,26 @@ rm /var/local/clusterpedia/internalstorage/<storage type>
 |-----|------|---------|-------------|
 | externalStorage.createDatabase | bool | `false` |  |
 | externalStorage.database | string | `""` |  |
-| externalStorage.dsn | string/object | `""` | Storage DSN or a Secret reference. If it is set, then the host, port, user, password, and database parameters will be ignored |
-| externalStorage.dsn.secretKeyRef.key | string | `""` | Key in the existing Secret containing the storage DSN |
-| externalStorage.dsn.secretKeyRef.name | string | `""` | Name of an existing Secret containing the storage DSN |
+| externalStorage.dsn | string/object | `""` | A DSN string or a Secret reference object. For a Secret, set `externalStorage.dsn.secretKeyRef.name` to the Secret name and `externalStorage.dsn.secretKeyRef.key` to the key containing the DSN. For MySQL and PostgreSQL, the DSN takes precedence over the individual connection settings. |
 | externalStorage.host | string | `""` |  |
 | externalStorage.password | string | `""` |  |
 | externalStorage.port | string | `nil` |  |
-| externalStorage.type | string | `""` |  |
+| externalStorage.type | string | `""` | Storage backend type. For built-in storage, set this to `postgres` or `mysql`. With a plugin, this field is optional and the plugin may support other types. |
 | externalStorage.user | string | `""` |  |
+
+### StoragePlugin
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| storagePlugin.enabled | bool | `false` | Load a storage plugin. Requires `storageInstallMode=external`. |
+| storagePlugin.image.digest | string | `""` | Plugin image digest (e.g. `sha256:...`). Takes precedence over the tag. |
+| storagePlugin.image.pullPolicy | string | `"IfNotPresent"` | Pull policy for the plugin image. |
+| storagePlugin.image.pullSecrets | list | `[]` | Names of Secrets used to pull the plugin image. |
+| storagePlugin.image.registry | string | `""` | Plugin image registry. |
+| storagePlugin.image.repository | string | `""` | Repository of the image containing the plugin files in `/plugins/`. |
+| storagePlugin.image.tag | string | `""` | Plugin image tag. Required if no digest is set. |
+| storagePlugin.name | string | `""` | Storage name registered by the plugin and passed to `--storage-name`, for example `dameng`. |
+| storagePlugin.resources | object | `{}` | Resource requests and limits for the init container that copies the plugin. |
 
 ### Apiserver
 
@@ -225,19 +298,26 @@ rm /var/local/clusterpedia/internalstorage/<storage type>
 |-----|------|---------|-------------|
 | apiserver.affinity | object | `{}` |  |
 | apiserver.enableSHA1Cert | bool | `false` |  |
+| apiserver.extraEnv | list | `[]` | Additional environment variables for the apiserver container. |
+| apiserver.extraFlags | list | `[]` |  |
+| apiserver.extraInitContainers | list | `[]` | Additional init containers to run after storage initialization in the apiserver pod. |
+| apiserver.extraVolumeMounts | list | `[]` | Additional volume mounts for the apiserver container. |
+| apiserver.extraVolumes | list | `[]` | Additional volumes for the apiserver pod. |
 | apiserver.featureGates | object | `{}` |  |
 | apiserver.image.pullPolicy | string | `"IfNotPresent"` |  |
 | apiserver.image.pullSecrets | list | `[]` |  |
 | apiserver.image.registry | string | `"ghcr.io"` |  |
 | apiserver.image.repository | string | `"clusterpedia-io/clusterpedia/apiserver"` |  |
-| apiserver.image.tag | string | `"v0.7.1"` |  |
+| apiserver.image.tag | string | `"v0.9.0"` |  |
 | apiserver.labels | object | `{}` |  |
 | apiserver.nodeSelector | object | `{}` |  |
 | apiserver.podAnnotations | object | `{}` |  |
 | apiserver.podLabels | object | `{}` |  |
 | apiserver.replicaCount | int | `1` |  |
 | apiserver.resources | object | `{}` |  |
-| apiserver.telemetry.tracing | object | `{}` |  |
+| apiserver.telemetry.tracing.addOtelEnv | bool | `false` |  |
+| apiserver.telemetry.tracing.endpoint | string | `""` |  |
+| apiserver.telemetry.tracing.samplingRatePerMillion | int | `0` |  |
 | apiserver.tolerations | list | `[]` |  |
 
 ### ClustersynchroManager
@@ -245,12 +325,17 @@ rm /var/local/clusterpedia/internalstorage/<storage type>
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | clustersynchroManager.affinity | object | `{}` |  |
+| clustersynchroManager.extraEnv | list | `[]` | Additional environment variables for the clustersynchro-manager container. |
+| clustersynchroManager.extraFlags | list | `[]` |  |
+| clustersynchroManager.extraInitContainers | list | `[]` | Additional init containers to run after storage initialization in the clustersynchro-manager pod. |
+| clustersynchroManager.extraVolumeMounts | list | `[]` | Additional volume mounts for the clustersynchro-manager container. |
+| clustersynchroManager.extraVolumes | list | `[]` | Additional volumes for the clustersynchro-manager pod. |
 | clustersynchroManager.featureGates | object | `{}` |  |
 | clustersynchroManager.image.pullPolicy | string | `"IfNotPresent"` |  |
 | clustersynchroManager.image.pullSecrets | list | `[]` |  |
 | clustersynchroManager.image.registry | string | `"ghcr.io"` |  |
 | clustersynchroManager.image.repository | string | `"clusterpedia-io/clusterpedia/clustersynchro-manager"` |  |
-| clustersynchroManager.image.tag | string | `"v0.7.1"` |  |
+| clustersynchroManager.image.tag | string | `"v0.9.0"` |  |
 | clustersynchroManager.kubeStateMetrics.enabled | bool | `false` |  |
 | clustersynchroManager.labels | object | `{}` |  |
 | clustersynchroManager.leaderElect.leaseDuration | string | `"15s"` |  |
@@ -262,7 +347,10 @@ rm /var/local/clusterpedia/internalstorage/<storage type>
 | clustersynchroManager.podLabels | object | `{}` |  |
 | clustersynchroManager.replicaCount | int | `1` |  |
 | clustersynchroManager.resources | object | `{}` |  |
+| clustersynchroManager.serviceMonitor.labels | object | `{}` |  |
 | clustersynchroManager.tolerations | list | `[]` |  |
+| clustersynchroManager.vmrule.enabled | bool | `false` |  |
+| clustersynchroManager.vmrule.labels | object | `{}` |  |
 | clustersynchroManager.workerNumber | int | `5` |  |
 
 ### ControllerManager
@@ -275,7 +363,7 @@ rm /var/local/clusterpedia/internalstorage/<storage type>
 | controllerManager.image.pullSecrets | list | `[]` |  |
 | controllerManager.image.registry | string | `"ghcr.io"` |  |
 | controllerManager.image.repository | string | `"clusterpedia-io/clusterpedia/controller-manager"` |  |
-| controllerManager.image.tag | string | `"v0.7.1"` |  |
+| controllerManager.image.tag | string | `"v0.9.0"` |  |
 | controllerManager.labels | object | `{}` |  |
 | controllerManager.nodeSelector | object | `{}` |  |
 | controllerManager.podAnnotations | object | `{}` |  |
