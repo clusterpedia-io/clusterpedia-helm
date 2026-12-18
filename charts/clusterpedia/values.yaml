@@ -151,6 +151,20 @@ externalStorage:
   ##
   createDatabase: false
 
+## RBAC of the clusterpedia components in the cluster the chart is installed in
+rbac:
+  ## @param rbac.create Create the ClusterRole and the ClusterRoleBinding of the apiserver,
+  ## the clustersynchro manager and the controller manager. Set it to false to bind
+  ## their service accounts to roles of your own.
+  create: true
+  ## @param rbac.rules Rules of the ClusterRole
+  rules:
+    - apiGroups: ["*"]
+      resources: ["*"]
+      verbs: ["*"]
+    - nonResourceURLs: ["*"]
+      verbs: ["get"]
+
 ## clusterpedia apiserver config
 apiserver:
   ## @param apiserver.labels
