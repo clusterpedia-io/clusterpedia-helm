@@ -236,6 +236,9 @@ rm /var/local/clusterpedia/internalstorage/<storage type>
 | mysql.image.tag | string | `"8.0.40-debian-12-r5"` |  |
 | mysql.primary.persistence.enabled | bool | `true` |  |
 | mysql.primary.persistence.size | string | `"10Gi"` |  |
+| networkPolicy.apiserver.from | list | `[]` | Peers of the apiserver's port 443 besides `networkPolicy.metrics.from`, as entries of a NetworkPolicy `from`. Required while the chart installs the APIService (`apiserver.apiService.enabled`, on by default): the kube-apiserver reaches this port through it. Admit it with an `ipBlock` of the addresses its traffic comes from. On Cilium, an `ipBlock` matches node addresses only when `policyCIDRMatchMode` includes `nodes`; behind a control-plane proxy such as Konnectivity, admit the proxy pods instead. |
+| networkPolicy.enabled | bool | `false` | Create an ingress NetworkPolicy for the apiserver and one for the clustersynchro manager. Each admits only the peers listed for its ports below; without peers the clustersynchro manager admits nothing. |
+| networkPolicy.metrics.from | list | `[]` | Peers that scrape metrics, as entries of a NetworkPolicy `from`: port 443 of the apiserver, port 8081 of the clustersynchro manager, and its port 8080 when `clustersynchroManager.kubeStateMetrics.enabled` is set. |
 | persistenceMatchNode | string | `""` |  |
 | postgresql.enabled | bool | `true` |  |
 | postgresql.image.pullPolicy | string | `"IfNotPresent"` |  |
