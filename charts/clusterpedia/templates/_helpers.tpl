@@ -528,3 +528,36 @@ they are not rendered for a storage plugin, the chart doesn't know which databas
      {{- "true" -}}
 {{- end -}}
 {{- end -}}
+
+{{/*
+Whether networkPolicy.kind asks for a CiliumNetworkPolicy: "true" or empty.
+*/}}
+{{- define "clusterpedia.networkPolicy.cilium" -}}
+{{- $kind := .Values.networkPolicy.kind -}}
+{{- if not (has $kind (list "NetworkPolicy" "CiliumNetworkPolicy")) -}}
+{{- fail (printf "networkPolicy.kind must be NetworkPolicy or CiliumNetworkPolicy, not %v" $kind) -}}
+{{- end -}}
+{{- if eq $kind "CiliumNetworkPolicy" -}}true{{- end -}}
+{{- end -}}
+
+{{/*
+Fails on a peer that is not a source selector of networkPolicy.kind. In a CiliumNetworkPolicy a rule without
+a source admits every source, and the API server drops unknown keys, so a typo would open the port.
+*/}}
+{{- define "clusterpedia.networkPolicy.checkPeers" -}}
+{{- $kind := .ctx.Values.networkPolicy.kind -}}
+{{- $allowed := list "podSelector" "namespaceSelector" "ipBlock" -}}
+{{- if include "clusterpedia.networkPolicy.cilium" .ctx -}}
+{{- $allowed = list "fromEndpoints" "fromEntities" "fromCIDR" "fromCIDRSet" "fromNodes" "fromGroups" -}}
+{{- end -}}
+{{- range .peers -}}
+{{- if or (not (kindIs "map" .)) (empty .) -}}
+{{- fail (printf "networkPolicy: a %s peer needs one of %s, got %v" $kind (join ", " $allowed) .) -}}
+{{- end -}}
+{{- range $key, $_ := . -}}
+{{- if not (has $key $allowed) -}}
+{{- fail (printf "networkPolicy: %q is not a %s peer; use %s, the chart sets the ports" $key $kind (join ", " $allowed)) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}

@@ -1,0 +1,54 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- $cilium := include "clusterpedia.networkPolicy.cilium" . }}
+{{- $peers := .Values.networkPolicy.metrics.from | default list }}
+{{- include "clusterpedia.networkPolicy.checkPeers" (dict "ctx" . "peers" $peers) }}
+{{- $ports := list 8081 }}
+{{- if .Values.clustersynchroManager.kubeStateMetrics.enabled }}
+{{- $ports = append $ports 8080 }}
+{{- end }}
+apiVersion: {{ ternary "cilium.io/v2" "networking.k8s.io/v1" (not (empty $cilium)) }}
+kind: {{ .Values.networkPolicy.kind }}
+metadata:
+  name: {{ include "clusterpedia.clustersynchroManager.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "common.labels.standard" . | nindent 4 }}
+    app: {{ include "clusterpedia.clustersynchroManager.fullname" . }}
+    {{- if .Values.commonLabels }}
+    {{- include "common.tplvalues.render" ( dict "value" .Values.commonLabels "context" $ ) | nindent 4 }}
+    {{- end }}
+  {{- if .Values.commonAnnotations }}
+  annotations: {{- include "common.tplvalues.render" ( dict "value" .Values.commonAnnotations "context" $ ) | nindent 4 }}
+  {{- end }}
+spec:
+  {{ ternary "endpointSelector" "podSelector" (not (empty $cilium)) }}:
+    matchLabels: {{- include "common.labels.matchLabels" . | nindent 6 }}
+      app: {{ include "clusterpedia.clustersynchroManager.fullname" . }}
+  {{- if $cilium }}
+  {{- $toPorts := list }}
+  {{- range $ports }}
+  {{- $toPorts = append $toPorts (dict "port" (toString .) "protocol" "TCP") }}
+  {{- end }}
+  {{- /* A rule with no source is Cilium's deny-all; one with a source is a rule per peer. */}}
+  ingress:
+    {{- range $peers }}
+    - {{ toYaml (set (deepCopy .) "toPorts" (list (dict "ports" $toPorts))) | nindent 6 | trim }}
+    {{- else }}
+    - {}
+    {{- end }}
+  {{- else }}
+  policyTypes:
+    - Ingress
+  {{- /* An empty `from` admits everyone, so without peers there is no rule and nothing gets in. */}}
+  {{- if $peers }}
+  ingress:
+    - from: {{- toYaml $peers | nindent 8 }}
+      ports:
+        {{- range $ports }}
+        - port: {{ . }}
+          protocol: TCP
+        {{- end }}
+  {{- else }}
+  ingress: []
+  {{- end }}
+  {{- end }}
+{{- end }}

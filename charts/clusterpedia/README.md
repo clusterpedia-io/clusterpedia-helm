@@ -236,6 +236,10 @@ rm /var/local/clusterpedia/internalstorage/<storage type>
 | mysql.image.tag | string | `"8.0.40-debian-12-r5"` |  |
 | mysql.primary.persistence.enabled | bool | `true` |  |
 | mysql.primary.persistence.size | string | `"10Gi"` |  |
+| networkPolicy.apiserver.from | list | `[]` | Peers of the apiserver's port 443 besides `networkPolicy.metrics.from`. For `NetworkPolicy`, entries of a `from` (`podSelector`, `namespaceSelector`, `ipBlock`); for `CiliumNetworkPolicy`, the source of an ingress rule (`fromEndpoints`, `fromEntities`, `fromCIDRSet`, ...), each entry a rule of its own. The chart sets the ports. Required while the chart installs the APIService (`apiserver.apiService.enabled`, on by default): the kube-apiserver reaches this port through it. With `NetworkPolicy`, admit it with an `ipBlock` of the addresses its traffic comes from; on Cilium that matches node addresses only when `policyCIDRMatchMode` includes `nodes`. With `CiliumNetworkPolicy`, use `fromEntities: [kube-apiserver]`; on AKS and GKE, which tunnel control-plane traffic through the nodes, Cilium suggests `fromEntities: [cluster]`. Behind a control-plane proxy such as Konnectivity, admit the proxy pods. |
+| networkPolicy.enabled | bool | `false` | Create an ingress policy for the apiserver and one for the clustersynchro manager. Each admits only the peers listed for its ports below; without peers the clustersynchro manager admits nothing. |
+| networkPolicy.kind | string | `"NetworkPolicy"` | `NetworkPolicy`, or `CiliumNetworkPolicy` for a cluster where Cilium does not enforce Kubernetes NetworkPolicy. Peers are written in the shape of this kind, and the render fails on a key the kind does not take as a source. |
+| networkPolicy.metrics.from | list | `[]` | Peers that scrape metrics, in the same shape: port 443 of the apiserver, port 8081 of the clustersynchro manager, and its port 8080 when `clustersynchroManager.kubeStateMetrics.enabled` is set. |
 | persistenceMatchNode | string | `""` |  |
 | postgresql.enabled | bool | `true` |  |
 | postgresql.image.pullPolicy | string | `"IfNotPresent"` |  |
