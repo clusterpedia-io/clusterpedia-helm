@@ -299,6 +299,7 @@ rm /var/local/clusterpedia/internalstorage/<storage type>
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | apiserver.affinity | object | `{}` |  |
+| apiserver.apiService.enabled | bool | `true` | Register the apiserver with the aggregation layer of the cluster it is installed in. Without it the apiserver is reachable only through its Service. |
 | apiserver.enableSHA1Cert | bool | `false` |  |
 | apiserver.extraEnv | list | `[]` | Additional environment variables for the apiserver container. |
 | apiserver.extraFlags | list | `[]` |  |
