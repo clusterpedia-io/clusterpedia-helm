@@ -1,0 +1,35 @@
+{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "clusterpedia.clustersynchroManager.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "common.labels.standard" . | nindent 4 }}
+    app: {{ include "clusterpedia.clustersynchroManager.fullname" . }}
+    {{- if .Values.commonLabels }}
+    {{- include "common.tplvalues.render" ( dict "value" .Values.commonLabels "context" $ ) | nindent 4 }}
+    {{- end }}
+  {{- if .Values.commonAnnotations }}
+  annotations: {{- include "common.tplvalues.render" ( dict "value" .Values.commonAnnotations "context" $ ) | nindent 4 }}
+  {{- end }}
+spec:
+  podSelector:
+    matchLabels: {{- include "common.labels.matchLabels" . | nindent 6 }}
+      app: {{ include "clusterpedia.clustersynchroManager.fullname" . }}
+  policyTypes:
+    - Ingress
+  {{- /* An empty `from` admits everyone, so without peers there is no rule and nothing gets in. */}}
+  {{- with .Values.networkPolicy.metrics.from }}
+  ingress:
+    - from: {{- toYaml . | nindent 8 }}
+      ports:
+        - port: 8081
+          protocol: TCP
+        {{- if $.Values.clustersynchroManager.kubeStateMetrics.enabled }}
+        - port: 8080
+          protocol: TCP
+        {{- end }}
+  {{- else }}
+  ingress: []
+  {{- end }}
+{{- end }}
