@@ -3,6 +3,33 @@ entries:
   clusterpedia:
   - apiVersion: v2
     appVersion: v0.9.0
+    created: "2026-12-22T08:43:30.568837055Z"
+    dependencies:
+    - condition: postgresql.enabled
+      name: postgresql
+      repository: https://charts.bitnami.com/bitnami
+      version: 11.x.x
+    - condition: mysql.enabled
+      name: mysql
+      repository: https://charts.bitnami.com/bitnami
+      version: 9.x.x
+    - name: common
+      repository: https://charts.bitnami.com/bitnami
+      version: 2.x.x
+    description: A Helm chart for Kubernetes
+    digest: 473d70471800605be0abd7a0f40fe62efdca3bb54bfa1f3b3b7bbf33e17efade
+    maintainers:
+    - name: clusterpedia-io
+      url: https://github.com/clusterpedia-io/clusterpedia-helm
+    name: clusterpedia
+    sources:
+    - https://github.com/clusterpedia-io/clusterpedia-helm
+    type: application
+    urls:
+    - https://github.com/clusterpedia-io/clusterpedia-helm/releases/download/clusterpedia-2.10.0/clusterpedia-2.10.0.tgz
+    version: 2.10.0
+  - apiVersion: v2
+    appVersion: v0.9.0
     created: "2026-12-22T08:24:46.213419123Z"
     dependencies:
     - condition: postgresql.enabled
@@ -1138,4 +1165,4 @@ entries:
     urls:
     - https://github.com/clusterpedia-io/clusterpedia-helm/releases/download/clusterpedia-mysql-0.1.1/clusterpedia-mysql-0.1.1.tgz
     version: 0.1.1
-generated: "2026-12-22T08:24:46.213682776Z"
+generated: "2026-12-22T08:43:30.569054822Z"
