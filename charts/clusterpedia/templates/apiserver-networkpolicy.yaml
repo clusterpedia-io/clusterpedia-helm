@@ -1,11 +1,13 @@
 {{- if .Values.networkPolicy.enabled }}
+{{- $cilium := include "clusterpedia.networkPolicy.cilium" . }}
 {{- $apiserverPeers := .Values.networkPolicy.apiserver.from | default list }}
 {{- if and .Values.apiserver.apiService.enabled (not $apiserverPeers) }}
 {{- fail "networkPolicy.apiserver.from must admit the kube-apiserver: it reaches the apiserver through the APIService, and without it the clusterpedia.io API is unavailable to every client" }}
 {{- end }}
 {{- $peers := concat $apiserverPeers (.Values.networkPolicy.metrics.from | default list) }}
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
+{{- include "clusterpedia.networkPolicy.checkPeers" (dict "ctx" . "peers" $peers) }}
+apiVersion: {{ ternary "cilium.io/v2" "networking.k8s.io/v1" (not (empty $cilium)) }}
+kind: {{ .Values.networkPolicy.kind }}
 metadata:
   name: {{ include "clusterpedia.apiserver.fullname" . }}
   namespace: {{ .Release.Namespace }}
@@ -18,9 +20,19 @@ metadata:
   annotations: {{- include "common.tplvalues.render" ( dict "value" .Values.commonAnnotations "context" $ ) | nindent 4 }}
   {{- end }}
 spec:
-  podSelector:
+  {{ ternary "endpointSelector" "podSelector" (not (empty $cilium)) }}:
     matchLabels: {{- include "common.labels.matchLabels" . | nindent 6 }}
       app: {{ include "clusterpedia.apiserver.fullname" . }}
+  {{- if $cilium }}
+  {{- /* The source selectors of one Cilium rule are mutually exclusive, so each peer is a rule of its own. */}}
+  {{- /* A rule with no source is Cilium's deny-all. */}}
+  ingress:
+    {{- range $peers }}
+    - {{ toYaml (set (deepCopy .) "toPorts" (list (dict "ports" (list (dict "port" "443" "protocol" "TCP"))))) | nindent 6 | trim }}
+    {{- else }}
+    - {}
+    {{- end }}
+  {{- else }}
   policyTypes:
     - Ingress
   {{- /* An empty `from` admits everyone, so without peers there is no rule and nothing gets in. */}}
@@ -32,5 +44,6 @@ spec:
           protocol: TCP
   {{- else }}
   ingress: []
+  {{- end }}
   {{- end }}
 {{- end }}
