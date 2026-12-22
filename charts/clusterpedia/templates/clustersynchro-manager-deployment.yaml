@@ -58,7 +58,7 @@ spec:
             create_variables /etc/clusterpedia/storage/internalstorage-config.yaml;
             if [ -z "$password" ]; then password=${DB_PASSWORD:-}; fi;
             database_identifier=$(quote_mysql_identifier "$database");
-            until mysql --user="$user" --password="$password" --host="$host" --port="$port" -e "CREATE DATABASE IF NOT EXISTS \`${database_identifier}\`"; do
+            until mysql --get-server-public-key --user="$user" --password="$password" --host="$host" --port="$port" -e "CREATE DATABASE IF NOT EXISTS \`${database_identifier}\`"; do
             echo waiting for database check && sleep 1;
             done;
             echo 'DataBase OK ✓'
@@ -104,7 +104,7 @@ spec:
             source /opt/scripts/parse-yaml.sh;
             create_variables /etc/clusterpedia/storage/internalstorage-config.yaml;
             if [ -z "$password" ]; then password=${DB_PASSWORD:-}; fi;
-            until mysqladmin status --user="$user" --password="$password" --host="$host" --port="$port"; do
+            until mysqladmin status --get-server-public-key --user="$user" --password="$password" --host="$host" --port="$port"; do
             echo waiting for database check && sleep 1; 
             done;
             echo 'DataBase OK ✓'
